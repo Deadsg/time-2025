@@ -1,0 +1,19 @@
+. /home/deadsg/.nix-profile/etc/profile.d/nix.fish
+
+nix build --extra-experimental-features flakes --extra-experimental-features nix-command
+nix build --extra-experimental-features nix-command flakes
+nix build --extra-experimental-features flakes
+--extra-experimental-features nix-command flakes
+nix build --extra-experimental-features nix-command
+nix build
+git checkout feature/aimyc-002-sample-extraction
+git stash
+git checkout origin/feature/aimyc-002-sample-extraction
+git log --all
+git log -all
+git branch
+ls
+. /home/deadsg/.nix-profile/etc/profile.d/nix.fish
+sudo apt-get install libdb-dev python3-dev build-essential python3-venv libssl-dev libffi-dev
+sudo apt-get update
+bun run start

@@ -99,157 +99,108 @@
     };
   };
 
-  outputs = { self, nixpkgs, flake-utils, rnix-parser, nixTaskNew, nix-stdlib, nixOntologyRepo, month10Flake, sops-nix, nixIntrospector, logAnalyzer, node2nix-src, nurl, spore-vial, dataSources, readMdVial, readRsVial }:
+  outputs = { self, nixpkgs, ... }@inputs:
     let
-      # Define mycologyWorkflow as nixTask
-      mycologyWorkflow = nixTaskNew;
-
-      system = "aarch64-linux"; # Hardcode system as per user instruction
-      # Load core utilities
-      pkgs = import nixpkgs { inherit system; };
-      inherit (pkgs) lib;
-
-      # Import the secrets module and get the sopsSecretsPath option
-      secretsModule = import ./lib/secrets.nix { inherit lib; };
-      sopsSecretsPath = secretsModule.options.sopsSecretsPath.default; # Access the default value
-
-      sopsSecretsDir = {
-        url = "path:${sopsSecretsPath}";
-        flake = false;
-      };
-
-      nixCodeIndexerModule = import (self + "/10/01/docs/theory/nix_code_indexer.nix") { inherit lib pkgs builtins; };
-
-      nixFileIndexDerivation = nixCodeIndexerModule.indexNixFiles {
-        path = self;
-        projectRoot = self;
-        name = "flake-nix-files-index";
-      };
-
-      # Import the QA system
-      nixTermExtractor = month10Flake.crqTextExtractor;
-      nGramGenerator = month10Flake.nGramGenerator;
-
-      qa = pkgs.callPackage ./qa.nix { inherit self nixTermExtractor nGramGenerator month10Flake nix-stdlib rnix-parser; };
-
-      # Define self-ingestion & modification derivation.
-      # Temporarily using pkgs.stdenv.mkDerivation as pkgs.runCommand is causing "is not a derivation" error.
-      # Original selfIngestionDerivation (commented out due to error):
-      # selfIngestionDerivation = pkgs.runCommand "self-modifying-quine" {
-      #   sourcePath = self;
-      #   # The introspector extracts quasi-quotations (AST/IR) from Nix expressions.
-      #   introspector = nixIntrospector.packages.${system}.default;
-      #   # Feedback log acts as a guardian, providing conditions for self-correction.
-      #   feedbackLog = logAnalyzer.lib.simulatedSelfEncounterLog;
-      #   buildCommand = ''
-      #     # Step 1: Read Self Source (Quasiquotation of self)
-      #     echo "Reading source code from $sourcePath"
-      #     SOURCE_CONTENT=$(cat $sourcePath/flake.nix)
-      #
-      #     # Step 2: Introspection (Nix-Introspector translates code to data - Quasiquotation)
-      #     # The system analyzes its own structure to understand its dependency "monad".
-      #     AST=$($introspector/bin/analyze $sourcePath/flake.nix)
-      #
-      #     # Step 3: Self-Correction Logic (The Strange Loop - Guided by Guardians/Feedback)
-      #     # Based on $feedbackLog (instructions potentially as emoji sequences),
-      #     # a core Rust tool (the Introspective Rust Engine) determines the modification.
-      #
-      #     # Placeholder: Dynamic action to generate new code (Quasiquoted Transformation)
-      #     MODIFIED_CONTENT=$(/usr/bin/env bash ./scripts/self-evolve.sh "$SOURCE_CONTENT" "$feedbackLog")
-      #
-      #     # Step 4: Output the New Derivation (The Recursively Expanded Artifact - New Quasiquotation)
-      #     mkdir -p $out
-      #     echo "$MODIFIED_CONTENT" > $out/flake.nix
-      #
-      #     echo "Self-ingestion complete. New derivation available at $out"
-      #   '';
-      # } ;
-
-      selfIngestionDerivation = pkgs.stdenv.mkDerivation {
-        pname = "simple-quine";
-        version = "0.1";
-        buildCommand = ''
-          mkdir -p $out
-          echo "hello from simple quine" > $out/hello.txt
-        '';
-      };
-
-      exampleUrlFetch = import (self + "/example_url_fetch.nix") {
-        inherit pkgs lib builtins nixOntologyRepo self nixpkgs nixFileIndexDerivation;
-      };
+      lib' = nixpkgs.lib;
+      secretsModule = import ./lib/secrets.nix { lib = lib'; };
+      sopsSecretsPath = secretsModule.options.sopsSecretsPath.default;
     in
-    {
-      packages.${system} = {
-        default = selfIngestionDerivation;
-        exampleUrlFetch = exampleUrlFetch.fetchedWebsite;
-        ontologyUrls = exampleUrlFetch.extractedUrls;
-        # nixOwlOntology = exampleUrlFetch.nixToOwlOntology;
-        generateHackathonUml = import ./theory/generate_hackathon_uml.nix { inherit pkgs lib self; };
+    (inputs.nixIntrospector.lib.eachDefaultSystem (system:
+      let
+        pkgs = import nixpkgs { inherit system; };
+        inherit (pkgs) lib;
+        
+        mycologyWorkflow = inputs.nixTaskNew;
 
-        # Define the orchestratorApp package
-        # orchestratorApp = pkgs.runCommand "orchestrator-app" {
-        #   buildInputs = [ pkgs.bash ];
-        # } ''
-        #   mkdir -p $out/bin
-        #   ${pkgs.writeShellScript "run-orchestrator-script" ''
-        #     ${orchestratorProgram}
-        #   ''} > $out/bin/orchestrator-app
-        #   chmod +x $out/bin/orchestrator-app
-        # '';
-      };
-
-      apps.${system} = {
-        default = {
-          type = "app";
-          program = "${pkgs.writeShellScript "run-quine" ''
-            echo "--- Running the Self-Ingesting Quine ---"
-            QUINE_OUTPUT=$(nix build --no-link --print-out-paths .#packages.${system}.default)
-            echo "Quine Derivation Output Path: $QUINE_OUTPUT"
-            echo "--- Content of the modified flake.nix ---"
-            cat "$QUINE_OUTPUT/flake.nix"
-            echo "--- Quine execution complete ---"
-          ''}";
+        sopsSecretsDir = {
+          url = "path:${sopsSecretsPath}";
+          flake = false;
         };
 
-        # orchestrator = {
-        #   type = "app";
-        #   program = "${pkgs.writeShellScript "run-orchestrator-wrapper" ''
-        #     ${pkgs.symlinkJoin {
-        #       name = "orchestrator-runner";
-        #       paths = [ self.packages.${system}.orchestratorApp ];
-        #     }}/bin/orchestrator-app
-        #   ''}";
-        # };
+        nixCodeIndexerModule = import (self + "/10/01/docs/theory/nix_code_indexer.nix") { inherit lib pkgs builtins; };
+
+        nixFileIndexDerivation = nixCodeIndexerModule.indexNixFiles {
+          path = self;
+          projectRoot = self;
+          name = "flake-nix-files-index";
+        };
+
+        nixTermExtractor = inputs.month10Flake.crqTextExtractor;
+        nGramGenerator = inputs.month10Flake.nGramGenerator;
+
+        qa = pkgs.callPackage ./qa.nix { 
+          inherit self;
+          nix-stdlib = inputs.nix-stdlib;
+          rnix-parser = inputs.rnix-parser;
+          nixTermExtractor = nixTermExtractor;
+          nGramGenerator = nGramGenerator;
+          month10Flake = inputs.month10Flake;
+        };
+
+        selfIngestionDerivation = pkgs.stdenv.mkDerivation {
+          pname = "simple-quine";
+          version = "0.1";
+          buildCommand = ''
+            mkdir -p $out
+            echo "hello from simple quine" > $out/hello.txt
+          '';
+        };
+
+        exampleUrlFetch = import (self + "/example_url_fetch.nix") {
+          inherit pkgs lib builtins self nixpkgs nixFileIndexDerivation;
+          nixOntologyRepo = inputs.nixOntologyRepo;
+        };
+      in
+      {
+        packages = {
+          default = selfIngestionDerivation;
+          exampleUrlFetch = exampleUrlFetch.fetchedWebsite;
+          ontologyUrls = exampleUrlFetch.extractedUrls;
+          generateHackathonUml = import ./theory/generate_hackathon_uml.nix { inherit pkgs lib self; };
+        };
+
+        apps = {
+          default = {
+            type = "app";
+            program = "${pkgs.writeShellScript "run-quine" ''
+              echo "--- Running the Self-Ingesting Quine ---"
+              QUINE_OUTPUT=$(nix build --no-link --print-out-paths .#packages.${system}.default)
+              echo "Quine Derivation Output Path: $QUINE_OUTPUT"
+              echo "--- Content of the modified flake.nix ---"
+              cat "$QUINE_OUTPUT/flake.nix"
+              echo "--- Quine execution complete ---"
+            ''}";
+          };
+        };
+
+        devShells = {
+          default = pkgs.mkShell {
+            packages = with pkgs; [
+              vale
+              pre-commit
+              jq
+              statix
+              nixpkgs-fmt
+              pkgs.nodejs_22
+              inputs.node2nix-src.packages.${system}.default
+              ncurses
+              gnupg
+              inputs.nurl.packages.${system}.default
+              deadnix
+            ];
+            shellHook = ''
+              echo "Welcome to the Nix development shell!"
+              echo "Remember to run 'pre-commit install' to enable Git hooks."
+            '';
+          };
+        };
+
+        checks = qa;
+      }
+    )) // {
+      lib = {
+        sourcePath = self;
+        sopsSecretsPath = sopsSecretsPath;
       };
-
-      #defaultApp = apps.default;
-
-      lib.sourcePath = self;
-      lib.sopsSecretsPath = sopsSecretsPath;
-
-      # Add a devShell to provide development tools like vale
-      devShells.${system}.default = pkgs.mkShell {
-        packages = with pkgs; [
-          vale # Add vale to the development shell
-          pre-commit # Add pre-commit to the development shell
-          jq # Add jq for parsing JSON output
-          statix # Add statix for Nix linting
-          nixpkgs-fmt # Add nixpkgs-fmt for Nix code formatting
-          pkgs.nodejs_22 # Add nodejs_22 for JavaScript development
-          node2nix-src.packages.${system}.default # Add node2nix for JavaScript dependency management
-          ncurses # Add ncurses for clear and reset commands
-          gnupg # Add gnupg for sops encryption/decryption
-          nurl.packages.${system}.default # Add nurl to the development shell
-          deadnix # Add deadnix for finding unused Nix code
-          # Add any other development tools here
-        ];
-        # You can also add shell hooks or environment variables here
-        shellHook = ''
-          echo "Welcome to the Nix development shell!"
-          echo "Remember to run 'pre-commit install' to enable Git hooks."
-        '';
-      };
-
-      checks.${system} = qa;
     };
 }

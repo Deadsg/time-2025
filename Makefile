@@ -843,3 +843,10 @@ system-reports:
 	@echo "--- System Architecture Reports Complete ---"
 
 
+.PHONY: run
+
+run:
+	wsl bash run_commands.sh
+
+
+
